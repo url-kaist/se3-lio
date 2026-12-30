@@ -34,6 +34,9 @@ public:
 
     void setLiDARNoise(double _range_noise, double _angle_noise);
 
+    // Add the pose uncertainty of the within-scan motion correction (UAMC) to every point.
+    void setDeskewUncertainty(bool _enable) { deskew_uncertainty_ = _enable; }
+
     void setVerbose(bool _verbose) { verbose_ = _verbose; }
 
     /**
@@ -144,6 +147,7 @@ private:
 
     double range_noise_;
     double angle_noise_;
+    bool deskew_uncertainty_ = true;
 
     Eigen::Vector3d init_mean_acc_;
     Eigen::Vector3d init_mean_gyr_;

@@ -575,7 +575,9 @@ void StatePredict::calculateUndistCloudCov(LiDAR &_measurement) {
             Eigen::Matrix<double, 3, 6> pose_jaco = Eigen::Matrix<double, 3, 6>::Zero();
             pose_jaco.block<3, 3>(0, 0) = pt_rel_rot;
             pose_jaco.block<3, 3>(0, 3) = -skew_sym(pt) * Sophus::SO3d(pt_rel_rot).Adj().matrix();
-            pt_noise += pose_jaco * rel_pose_cov * pose_jaco.transpose();
+            if (deskew_uncertainty_) {
+                pt_noise += pose_jaco * rel_pose_cov * pose_jaco.transpose();
+            }
 
             pt_noises[pt_idx] = pt_noise;
 

@@ -109,6 +109,8 @@ PYBIND11_MODULE(se3_lio_pybind, m) {
         .def_readwrite("ba_noise", &Config::ba_noise)
         .def_readwrite("lidar_range_noise", &Config::lidar_range_noise)
         .def_readwrite("lidar_angle_noise", &Config::lidar_angle_noise)
+        .def_readwrite("point_uncertainty", &Config::point_uncertainty)
+        .def_readwrite("deskew_uncertainty", &Config::deskew_uncertainty)
         .def_readwrite("downsample_resolution", &Config::downsample_resolution)
         .def_readwrite("max_iter", &Config::max_iter)
         .def_readwrite("voxel_map_resolution", &Config::voxel_map_resolution)

@@ -17,6 +17,7 @@
 
 // core
 #include "core/lie.h"
+#include "core/temporary/voxel_map_constant.h"
 #include "core/temporary/voxel_map_util.h"
 
 namespace se3_lio {
@@ -29,6 +30,10 @@ struct ManageMapConfig {
     int max_point_size;
     float plane_thres = 0.01f;
     bool verbose = false;
+
+    // true: planes carry a covariance built from the point covariances (voxel_map_).
+    // false: planes are fit from running sums (constant_voxel_map_).
+    bool point_uncertainty = true;
 
     // Local-map sliding window: evict root voxels outside a box of
     // [+/- half_map_size] voxels around the body once it has moved
@@ -79,7 +84,7 @@ public:
     bool isInitialized() { return is_initialized_; }
 
     /**
-     * @brief Get the planes
+     * @brief Get the planes (point_uncertainty = true only)
      *
      */
     std::vector<Plane> getPlanes();
@@ -87,9 +92,11 @@ public:
     /**
      * @brief Number of root voxels currently held by the map.
      */
-    size_t mapSize() const { return voxel_map_.size(); }
+    size_t mapSize() const { return voxel_map_.size() + constant_voxel_map_.size(); }
 
+    // Only the one selected by config_.point_uncertainty is filled.
     std::unordered_map<VOXEL_LOC, OctoTree *> voxel_map_;
+    std::unordered_map<VOXEL_LOC, constant_weight::OctoTree *> constant_voxel_map_;
 
 private:
     /**
@@ -98,8 +105,9 @@ private:
      * its current voxel index.
      */
     void mapSliding(const Eigen::Vector3d &position);
-    void clearMemOutOfMap(int64_t x_max, int64_t x_min, int64_t y_max, int64_t y_min,
-                          int64_t z_max, int64_t z_min);
+    template <typename VoxelMap>
+    void clearMemOutOfMap(VoxelMap &voxel_map, int64_t x_max, int64_t x_min, int64_t y_max,
+                          int64_t y_min, int64_t z_max, int64_t z_min);
 
     ManageMapConfig config_;
 

@@ -644,6 +644,9 @@ public:
     }
 };
 
+// Thread count of the voxel-map OMP loops.
+int se3_lio_omp_threads();
+
 void buildVoxelMap(const std::vector<pointWithCov> &input_points,
                    const float voxel_size,
                    const int max_layer,

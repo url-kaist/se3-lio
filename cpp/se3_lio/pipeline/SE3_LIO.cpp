@@ -8,6 +8,7 @@ SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
     state_predictor_.setIMUNoise(config_.gyr_noise, config_.acc_noise, config_.bg_noise,
                                  config_.ba_noise);
     state_predictor_.setLiDARNoise(config_.lidar_range_noise, config_.lidar_angle_noise);
+    state_predictor_.setDeskewUncertainty(config_.deskew_uncertainty);
     state_predictor_.setVerbose(config_.verbose);
 
     se3_lio::ManageMapConfig manage_map_config;
@@ -19,6 +20,7 @@ SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
     manage_map_config.map_sliding_en = config_.voxel_map_sliding_en;
     manage_map_config.sliding_thresh = config_.voxel_map_sliding_thresh;
     manage_map_config.half_map_size = config_.voxel_map_half_size;
+    manage_map_config.point_uncertainty = config_.point_uncertainty;
     manage_map_config.verbose = config_.verbose;
 
     map_manager_ = std::make_shared<se3_lio::ManageMap>(manage_map_config);
@@ -39,7 +41,8 @@ void SE3_LIO::estimatePose(MeasurementPtr &_measurement_ptr) {
     _measurement_ptr->raw_lidar = _measurement_ptr->lidar;
     downsampleCloud(_measurement_ptr->lidar, config_.downsample_resolution);
 
-    state_predictor_.calculateUndistCloudCov(_measurement_ptr->lidar);
+    if (config_.point_uncertainty)
+        state_predictor_.calculateUndistCloudCov(_measurement_ptr->lidar);
 
     state_updater_.setState(state_);
     state_updater_.setMeasurement(_measurement_ptr);
@@ -60,7 +63,8 @@ void SE3_LIO::estimatePoseWithGPS_v2(MeasurementPtr &_measurement_ptr) {
 
     downsampleCloud(_measurement_ptr->lidar, config_.downsample_resolution);
 
-    state_predictor_.calculateUndistCloudCov(_measurement_ptr->lidar);
+    if (config_.point_uncertainty)
+        state_predictor_.calculateUndistCloudCov(_measurement_ptr->lidar);
 
     state_updater_.setState(state_);
     state_updater_.setMeasurement(_measurement_ptr);

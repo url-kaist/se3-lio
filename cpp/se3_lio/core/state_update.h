@@ -53,6 +53,12 @@ public:
     bool measurementModel(State _state);
 
     /**
+     * @brief Measurement model of the constant-weight mode (point_uncertainty =
+     * false): every residual has the same variance
+     */
+    bool measurementModelConstant(State _state);
+
+    /**
      * @brief Opitimize the prior distribution with the measurement distribution
      * to update the state
      *

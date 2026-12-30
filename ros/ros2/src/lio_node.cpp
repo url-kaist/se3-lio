@@ -52,6 +52,12 @@ LioNode::LioNode() : Node("se3_lio_node") {
     this->get_parameter("sensors.t_exts", lidar_extrinsic_t);
     this->get_parameter("sensors.q_exts", lidar_extrinsic_q);
 
+    this->declare_parameter<bool>("point_uncertainty", true);
+    this->declare_parameter<bool>("deskew_uncertainty", true);
+
+    this->get_parameter("point_uncertainty", se3_lio_config_.point_uncertainty);
+    this->get_parameter("deskew_uncertainty", se3_lio_config_.deskew_uncertainty);
+
     this->declare_parameter<double>("downsample.resolution", 0.5);
     this->declare_parameter<int>("max_iter", 4);
 

@@ -17,6 +17,11 @@ sensors:
   t_exts: [-0.000652, -0.015510, 0.084633]
   q_exts: [0.701199, -0.000645, 0.001879, 0.712962]
 
+# true: per-point uncertainty (the method of the paper). false: constant weight.
+point_uncertainty: true
+# Add the motion-correction uncertainty (UAMC). Read only when point_uncertainty is true.
+deskew_uncertainty: true
+
 downsample:
   resolution: 1.0
 

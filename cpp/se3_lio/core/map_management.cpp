@@ -33,6 +33,20 @@ inline std::vector<pointWithCov> transformGlobalPointsWithNoise(
     return pv_list;
 }
 
+inline std::vector<constant_weight::MapPoint> transformGlobalPoints(const LiDAR &_cloud,
+                                                                    const Eigen::Matrix4d &_pose) {
+    Eigen::Matrix3d rot = _pose.block<3, 3>(0, 0);
+    Eigen::Vector3d tls = _pose.block<3, 1>(0, 3);
+
+    std::vector<constant_weight::MapPoint> pv_list(_cloud.points.size());
+    for (size_t i = 0; i < _cloud.points.size(); i++) {
+        Eigen::Vector3d pt = _cloud.points[i].getVector3fMap().cast<double>();
+        pv_list[i] = rot * pt + tls;
+    }
+
+    return pv_list;
+}
+
 ManageMap::ManageMap(ManageMapConfig _config) : config_(_config) {
     is_initialized_ = false;
 
@@ -54,10 +68,18 @@ void ManageMap::setMeasurement(LiDAR _measurement) { undistorted_cloud_ = _measu
 void ManageMap::setState(State _state) { curr_state_ = _state; };
 
 void ManageMap::initMap() {
-    pv_list_ = transformGlobalPointsWithNoise(undistorted_cloud_, curr_pose_, curr_pose_cov_);
+    if (config_.point_uncertainty) {
+        pv_list_ = transformGlobalPointsWithNoise(undistorted_cloud_, curr_pose_, curr_pose_cov_);
 
-    buildVoxelMap(pv_list_, config_.resolution, config_.max_layer, config_.layer_size,
-                  config_.max_point_size, config_.max_point_size, config_.plane_thres, voxel_map_);
+        buildVoxelMap(pv_list_, config_.resolution, config_.max_layer, config_.layer_size,
+                      config_.max_point_size, config_.max_point_size, config_.plane_thres,
+                      voxel_map_);
+    } else {
+        constant_weight::buildVoxelMap(transformGlobalPoints(undistorted_cloud_, curr_pose_),
+                                       config_.resolution, config_.max_layer, config_.layer_size,
+                                       config_.max_point_size, config_.plane_thres,
+                                       constant_voxel_map_);
+    }
 
     is_initialized_ = true;
 
@@ -88,22 +110,53 @@ void ManageMap::updateMap() {
         return;
     }
 
-    pv_list_ = transformGlobalPointsWithNoise(undistorted_cloud_, curr_pose_, curr_pose_cov_);
+    if (config_.point_uncertainty) {
+        pv_list_ = transformGlobalPointsWithNoise(undistorted_cloud_, curr_pose_, curr_pose_cov_);
 
-    std::sort(pv_list_.begin(), pv_list_.end(), [](const pointWithCov &x, const pointWithCov &y) {
-        return x.cov.diagonal().norm() < y.cov.diagonal().norm();
-    });
+        std::sort(pv_list_.begin(), pv_list_.end(),
+                  [](const pointWithCov &x, const pointWithCov &y) {
+                      return x.cov.diagonal().norm() < y.cov.diagonal().norm();
+                  });
 
-    updateVoxelMapOMP(pv_list_, config_.resolution, config_.max_layer, config_.layer_size,
-                      config_.max_point_size, config_.max_point_size, config_.plane_thres,
-                      voxel_map_);
+        updateVoxelMapOMP(pv_list_, config_.resolution, config_.max_layer, config_.layer_size,
+                          config_.max_point_size, config_.max_point_size, config_.plane_thres,
+                          voxel_map_);
+    } else {
+        constant_weight::updateVoxelMapOMP(transformGlobalPoints(undistorted_cloud_, curr_pose_),
+                                           config_.resolution, config_.max_layer,
+                                           config_.layer_size, config_.max_point_size,
+                                           config_.plane_thres, constant_voxel_map_);
+    }
 
     if (config_.map_sliding_en) {
         mapSliding(curr_pose_.block<3, 1>(0, 3));
     }
 
     if (config_.verbose) {
-        std::cout << "Map is updated. current map size: " << voxel_map_.size() << std::endl;
+        std::cout << "Map is updated. current map size: " << mapSize() << std::endl;
+    }
+}
+
+template <typename VoxelMap>
+void ManageMap::clearMemOutOfMap(VoxelMap &voxel_map, int64_t x_max, int64_t x_min, int64_t y_max,
+                                 int64_t y_min, int64_t z_max, int64_t z_min) {
+    int deleted = 0;
+    for (auto it = voxel_map.begin(); it != voxel_map.end();) {
+        const VOXEL_LOC &loc = it->first;
+        bool out = loc.x > x_max || loc.x < x_min || loc.y > y_max || loc.y < y_min ||
+                   loc.z > z_max || loc.z < z_min;
+        if (out) {
+            delete it->second;
+            it = voxel_map.erase(it);
+            deleted++;
+        } else {
+            ++it;
+        }
+    }
+
+    if (config_.verbose) {
+        std::cout << "[map sliding] deleted " << deleted << " voxels, map size "
+                  << voxel_map.size() << std::endl;
     }
 }
 
@@ -122,28 +175,12 @@ void ManageMap::mapSliding(const Eigen::Vector3d &position) {
         loc[j] = static_cast<int64_t>(v);
     }
     int64_t h = config_.half_map_size;
-    clearMemOutOfMap(loc[0] + h, loc[0] - h, loc[1] + h, loc[1] - h, loc[2] + h, loc[2] - h);
-}
-
-void ManageMap::clearMemOutOfMap(int64_t x_max, int64_t x_min, int64_t y_max, int64_t y_min,
-                                 int64_t z_max, int64_t z_min) {
-    int deleted = 0;
-    for (auto it = voxel_map_.begin(); it != voxel_map_.end();) {
-        const VOXEL_LOC &loc = it->first;
-        bool out = loc.x > x_max || loc.x < x_min || loc.y > y_max || loc.y < y_min ||
-                   loc.z > z_max || loc.z < z_min;
-        if (out) {
-            delete it->second;
-            it = voxel_map_.erase(it);
-            deleted++;
-        } else {
-            ++it;
-        }
-    }
-
-    if (config_.verbose) {
-        std::cout << "[map sliding] deleted " << deleted << " voxels, map size "
-                  << voxel_map_.size() << std::endl;
+    if (config_.point_uncertainty) {
+        clearMemOutOfMap(voxel_map_, loc[0] + h, loc[0] - h, loc[1] + h, loc[1] - h, loc[2] + h,
+                         loc[2] - h);
+    } else {
+        clearMemOutOfMap(constant_voxel_map_, loc[0] + h, loc[0] - h, loc[1] + h, loc[1] - h,
+                         loc[2] + h, loc[2] - h);
     }
 }
 

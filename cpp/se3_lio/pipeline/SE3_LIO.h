@@ -25,6 +25,14 @@ struct SE3_LIO_Config {
     double lidar_range_noise = 0.02;
     double lidar_angle_noise = 0.15;
 
+    // true: every point carries a covariance, which weights its residual, gates its
+    // match and builds the plane covariance (the method of the paper).
+    // false: constant residual weight, range-based gate, planes from running sums.
+    bool point_uncertainty = true;
+    // Add the motion-correction uncertainty (UAMC) to the point covariance. Read
+    // only when point_uncertainty is true.
+    bool deskew_uncertainty = true;
+
     double downsample_resolution = 0.5;
 
     int max_iter = 4;
