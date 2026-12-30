@@ -5,6 +5,10 @@
 
 namespace se3_lio {
 
+// An IMU step longer than this is a data drop, not a sample. Normal steps are
+// <= 0.1 s; integrating stale IMU across a real gap runs the velocity away.
+constexpr double kImuGapThresh = 0.5;
+
 StatePredict::StatePredict() {
     measurement_.reset(new Measurement());
     init_cov_ = CovMatrix::Identity() * 0.0001;
@@ -80,11 +84,6 @@ void StatePredict::initState() {
 
     last_imu_ = measurement_->imu.back();
 
-    InputType input;
-    input.gyro = last_imu_.angular_velocity;
-    input.acc = last_imu_.linear_acceleration / last_imu_.linear_acceleration.norm() * 9.81;
-    inputs_.push_back(input);
-
     if (imu_count_ > 20) {
         is_init_imu_ = true;
         is_initialized_ = true;
@@ -111,6 +110,7 @@ State StatePredict::predictState() {
     State last_state = init_state_;
 
     pred_states_ = {last_state};
+    inputs_.clear();
     pred_states_forward_ = {last_state};
     pred_states_backward_ = {last_state};
 
@@ -235,14 +235,24 @@ State StatePredict::predictState() {
         input.gyro = angvel_avr;
         input.acc = acc_avr;
 
+        double step_dt = tail_time - head_time;
+        input.held = step_dt > kImuGapThresh;
+
         inputs_forward_.push_back(input);
         inputs_.push_back(input);
 
         State pred_state;
         CovTuple cov_tuple;
 
-        std::tie(pred_state, cov_tuple) =
-            predictStateWithCov(last_state, input, tail_time - head_time);
+        if (input.held) {
+            // Hold the pose and stop: assumes the platform stood still through
+            // the gap. The next scan re-registers against the map.
+            pred_state = last_state;
+            pred_state.vel.setZero();
+            cov_tuple = std::make_tuple(CovMatrix::Identity(), MeasCovMatrix::Zero());
+        } else {
+            std::tie(pred_state, cov_tuple) = predictStateWithCov(last_state, input, step_dt);
+        }
         pred_state.stamp = tail_time;
 
         F_x_forward_vec_.push_back(std::get<0>(cov_tuple));
@@ -262,6 +272,13 @@ State StatePredict::predictState() {
 
     last_imu_vec_ = measurement_->imu;
     if (last_imu_vec_.size() != 0) last_imu_ = last_imu_vec_.back();
+
+    if (!last_state.pose.allFinite() || !last_state.vel.allFinite()) {
+        std::cerr << "StatePredict: non-finite state at " << cloud_end_time_
+                  << ", dropping this scan" << std::endl;
+        is_valid_ = false;
+        return init_state_;
+    }
     is_valid_ = true;
 
     return last_state;
@@ -330,7 +347,7 @@ void StatePredict::undistortCloud() {
     for (int state_idx = pred_states_.size() - 1; state_idx > 0; state_idx--) {
         State head_state = pred_states_[state_idx - 1];
         State tail_state = pred_states_[state_idx];
-        InputType input = inputs_[state_idx];
+        InputType input = inputs_[state_idx - 1];  // the step from head to tail
 
         Eigen::Matrix4d head_pose = head_state.pose;
         Eigen::Vector3d head_vel = head_state.vel;
@@ -347,6 +364,7 @@ void StatePredict::undistortCloud() {
             Eigen::Matrix<double, 6, 1> twist;
             twist.block<3, 1>(0, 0) = head_vel + 0.5 * tail_acc * dt;
             twist.block<3, 1>(3, 0) = tail_gyro;
+            if (input.held) twist.setZero();
             Eigen::Matrix4d lidar_pose = head_pose * Sophus::SE3d::exp(twist * dt).matrix();
             Eigen::Matrix4f rel_pose = (last_pose.inverse() * lidar_pose).cast<float>();
 
@@ -548,8 +566,9 @@ void StatePredict::calculateUndistCloudCov(LiDAR &_measurement) {
         State tail_state = pred_states_[state_idx + 1];
 
         Eigen::Matrix3d head_rot = head_state.rot();
-        InputType input = inputs_[state_idx + 1];
+        InputType input = inputs_[state_idx];  // the step from head to tail
         Eigen::Vector3d angvel_hat = input.gyro - tail_state.bg;
+        if (input.held) angvel_hat.setZero();
 
         Eigen::Matrix4d rel_pose = std::get<0>(rel_poses_with_cov[state_idx]);
         Eigen::Matrix<double, 6, 6> rel_pose_cov = std::get<1>(rel_poses_with_cov[state_idx]);
@@ -575,7 +594,9 @@ void StatePredict::calculateUndistCloudCov(LiDAR &_measurement) {
             Eigen::Matrix<double, 3, 6> pose_jaco = Eigen::Matrix<double, 3, 6>::Zero();
             pose_jaco.block<3, 3>(0, 0) = pt_rel_rot;
             pose_jaco.block<3, 3>(0, 3) = -skew_sym(pt) * Sophus::SO3d(pt_rel_rot).Adj().matrix();
-            pt_noise += pose_jaco * rel_pose_cov * pose_jaco.transpose();
+            if (deskew_uncertainty_) {
+                pt_noise += pose_jaco * rel_pose_cov * pose_jaco.transpose();
+            }
 
             pt_noises[pt_idx] = pt_noise;
 

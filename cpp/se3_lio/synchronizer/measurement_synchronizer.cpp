@@ -61,6 +61,10 @@ void MeasurementSynchronizer::synchronizeIMULiDAR() {
 
         if (!lidar_pushed_) {
             LiDAR lidar_in = lidar_queue_.front();
+            if (lidar_in.points.empty()) {  // dropped scan; points.back() below would be UB
+                lidar_queue_.pop_front();
+                continue;
+            }
             lidar_end_time = lidar_in.header.timestamp + lidar_in.points.back().timestamp;
             measurement.lidar = lidar_in;
 

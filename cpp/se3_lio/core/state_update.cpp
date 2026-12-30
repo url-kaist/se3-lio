@@ -36,6 +36,21 @@ inline std::vector<pointWithCov> transformLocalPointsWithNoise(
     return pv_list;
 }
 
+inline std::vector<constant_weight::SourcePoint> transformLocalPoints(
+    const LiDAR &_cloud, const Eigen::Matrix4d &_pose) {
+    Eigen::Matrix3d rot = _pose.block<3, 3>(0, 0);
+    Eigen::Vector3d tls = _pose.block<3, 1>(0, 3);
+
+    std::vector<constant_weight::SourcePoint> pv_list;
+    pv_list.reserve(_cloud.points.size());
+    for (size_t i = 0; i < _cloud.points.size(); i++) {
+        Eigen::Vector3d pt = _cloud.points[i].getVector3fMap().cast<double>();
+        pv_list.emplace_back(pt, rot * pt + tls);
+    }
+
+    return pv_list;
+}
+
 }  // namespace se3_lio
 
 namespace se3_lio {
@@ -53,6 +68,8 @@ void StateUpdate::setMap(std::shared_ptr<ManageMap> _map) { map_manager_ = _map;
 bool StateUpdate::isValid() { return num_inliers_ > 5; }
 
 bool StateUpdate::measurementModel(State _state) {
+    if (!map_config_.point_uncertainty) return measurementModelConstant(_state);
+
     Eigen::Matrix4d curr_pose = _state.pose;
     Eigen::Matrix<double, 6, 6> curr_pose_cov = _state.pose_cov();
 
@@ -73,7 +90,7 @@ bool StateUpdate::measurementModel(State _state) {
         return false;
     }
 
-    h_x_.resize(num_inliers, 12);
+    h_x_.resize(num_inliers, 6);
     h_.resize(num_inliers, 1);
     R_.resize(num_inliers, 1);
 
@@ -97,6 +114,47 @@ bool StateUpdate::measurementModel(State _state) {
         residual_cov += J_nq * ptpl_list[i].plane_cov * J_nq.transpose();
 
         R_(i, 0) = 1.0 / residual_cov;
+    }
+
+    return true;
+};
+
+// Point-to-plane measurement variance (m^2) of the constant-weight mode.
+constexpr double kPointCov = 0.001;
+
+bool StateUpdate::measurementModelConstant(State _state) {
+    std::vector<constant_weight::SourcePoint> pv_list =
+        transformLocalPoints(measurement_->lidar, _state.pose);
+
+    std::vector<constant_weight::ptpl> ptpl_list;
+    std::vector<Eigen::Vector3d> non_match_list;
+    constant_weight::BuildResidualListOMP(map_manager_->constant_voxel_map_,
+                                          map_config_.resolution, map_config_.max_layer, pv_list,
+                                          ptpl_list, non_match_list);
+
+    double num_inliers = ptpl_list.size();
+
+    if (num_inliers < 5) {
+        if (map_config_.verbose) {
+            std::cout << " : No Effective Points! \n";
+        }
+        return false;
+    }
+
+    h_x_.resize(num_inliers, 6);
+    h_.resize(num_inliers, 1);
+    R_.resize(num_inliers, 1);
+    R_.setConstant(1.0 / kPointCov);
+
+    for (int i = 0; i < num_inliers; i++) {
+        Eigen::Vector3d pt_world = ptpl_list[i].point_world;
+        Eigen::Vector3d norm_vec = ptpl_list[i].normal;
+        Eigen::Matrix<double, 1, 3> nT_dot_R = norm_vec.transpose() * _state.rot();
+
+        h_x_.block<1, 3>(i, 0) = nT_dot_R;
+        h_x_.block<1, 3>(i, 3) = -nT_dot_R * skew_sym(ptpl_list[i].point);
+        double residual = norm_vec.transpose() * pt_world + ptpl_list[i].d;
+        h_(i, 0) = -residual;
     }
 
     return true;

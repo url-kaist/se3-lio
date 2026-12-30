@@ -90,6 +90,8 @@ public:
         return py::make_tuple(pipeline_.getState(), cloud);
     }
 
+    bool IsInitialized() const { return pipeline_.isInitialized(); }
+
 private:
     se3_lio::pipeline::SE3_LIO pipeline_;
     Eigen::Matrix4d extrinsic_;
@@ -109,7 +111,10 @@ PYBIND11_MODULE(se3_lio_pybind, m) {
         .def_readwrite("ba_noise", &Config::ba_noise)
         .def_readwrite("lidar_range_noise", &Config::lidar_range_noise)
         .def_readwrite("lidar_angle_noise", &Config::lidar_angle_noise)
+        .def_readwrite("point_uncertainty", &Config::point_uncertainty)
+        .def_readwrite("deskew_uncertainty", &Config::deskew_uncertainty)
         .def_readwrite("downsample_resolution", &Config::downsample_resolution)
+        .def_readwrite("map_downsample_resolution", &Config::map_downsample_resolution)
         .def_readwrite("max_iter", &Config::max_iter)
         .def_readwrite("voxel_map_resolution", &Config::voxel_map_resolution)
         .def_readwrite("voxel_map_max_layer", &Config::voxel_map_max_layer)
@@ -137,5 +142,6 @@ PYBIND11_MODULE(se3_lio_pybind, m) {
         .def(py::init<const Config &, const Eigen::Matrix4d &>(), "config"_a,
              "lidar_extrinsic"_a)
         .def("_register_frame", &SE3LIOWrapper::RegisterFrame, "points"_a, "point_times"_a,
-             "imu"_a, "frame_stamp"_a);
+             "imu"_a, "frame_stamp"_a)
+        .def_property_readonly("is_initialized", &SE3LIOWrapper::IsInitialized);
 }

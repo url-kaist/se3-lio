@@ -25,7 +25,18 @@ struct SE3_LIO_Config {
     double lidar_range_noise = 0.02;
     double lidar_angle_noise = 0.15;
 
+    // true: every point carries a covariance, which weights its residual, gates its
+    // match and builds the plane covariance (the method of the paper).
+    // false: constant residual weight, range-based gate, planes from running sums.
+    bool point_uncertainty = true;
+    // Add the motion-correction uncertainty (UAMC) to the point covariance. Read
+    // only when point_uncertainty is true.
+    bool deskew_uncertainty = true;
+
     double downsample_resolution = 0.5;
+    // Resolution the scan is downsampled to before it enters the map. Negative:
+    // the map gets the registration scan. 0: full density.
+    double map_downsample_resolution = -1.0;
 
     int max_iter = 4;
 
@@ -52,9 +63,17 @@ public:
 
     State getState() const { return state_; }
 
+    // IMU/gravity initialisation done: poses are estimated, not the identity init state.
+    bool isInitialized() const { return state_predictor_.isInitialized(); }
+
     size_t getMapSize() const { return map_manager_ ? map_manager_->mapSize() : 0; }
 
 private:
+    // Downsample the deskewed scan for the registration and for the map, and
+    // compute the point covariances when point_uncertainty is on.
+    void prepareClouds(Measurement &_measurement);
+    void updateMap(const Measurement &_measurement);
+
     SE3_LIO_Config config_;
 
     MeasurementPtr meas_;

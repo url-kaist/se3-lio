@@ -19,7 +19,11 @@ class SE3LIOConfig(BaseModel):
     lidar_range_noise: float = 0.001
     lidar_angle_noise: float = 0.01
 
+    point_uncertainty: bool = True
+    deskew_uncertainty: bool = True
+
     downsample_resolution: float = 0.5
+    map_downsample_resolution: float = -1.0
     max_iter: int = 4
 
     voxel_map_resolution: float = 1.0
@@ -86,7 +90,10 @@ def load_node_params(params_path):
         ba_noise=_get(params, "sensors.imu.b_gyr_cov", 0.0001),
         lidar_range_noise=_get(params, "sensors.lidar.range_cov", 0.001),
         lidar_angle_noise=_get(params, "sensors.lidar.angle_cov", 0.01),
+        point_uncertainty=bool(_get(params, "point_uncertainty", True)),
+        deskew_uncertainty=bool(_get(params, "deskew_uncertainty", True)),
         downsample_resolution=_get(params, "downsample.resolution", 0.5),
+        map_downsample_resolution=float(_get(params, "downsample.map_resolution", -1.0)),
         max_iter=int(_get(params, "max_iter", 4)),
         voxel_map_resolution=_get(params, "voxel_map.resolution", 1.0),
         voxel_map_max_layer=int(_get(params, "voxel_map.max_layer", 2)),

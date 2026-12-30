@@ -22,8 +22,14 @@
       t_exts: [0.0, 0.0, 0.0]
       q_exts: [1.0, 0.0, 0.0, 0.0]
 
+    # true: per-point uncertainty (the method of the paper). false: constant weight.
+    point_uncertainty: true
+    # Add the motion-correction uncertainty (UAMC). Read only when point_uncertainty is true.
+    deskew_uncertainty: true
+
     downsample:
       resolution: 0.5
+      map_resolution: -1.0   # scan density fed to the map [m]; 0.0 = full density, -1.0 = the registration scan
 
     max_iter: 4
 

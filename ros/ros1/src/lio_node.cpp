@@ -25,7 +25,12 @@ LioNode::LioNode(ros::NodeHandle &nh, ros::NodeHandle &nh_private) : nh_(nh), pn
     pnh_.param<std::vector<double>>("/sensors/t_exts", lidar_extrinsic_t, {0.0, 0.0, 0.0});
     pnh_.param<std::vector<double>>("/sensors/q_exts", lidar_extrinsic_q, {1.0, 0.0, 0.0, 0.0});
 
+    pnh_.param<bool>("/point_uncertainty", se3_lio_config_.point_uncertainty, true);
+    pnh_.param<bool>("/deskew_uncertainty", se3_lio_config_.deskew_uncertainty, true);
+
     pnh_.param<double>("/downsample/resolution", se3_lio_config_.downsample_resolution, 0.5);
+    pnh_.param<double>("/downsample/map_resolution", se3_lio_config_.map_downsample_resolution,
+                       -1.0);
     pnh_.param<int>("/max_iter", se3_lio_config_.max_iter, 4);
 
     pnh_.param<double>("/voxel_map/resolution", se3_lio_config_.voxel_map_resolution, 1.0);

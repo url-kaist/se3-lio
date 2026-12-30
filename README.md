@@ -187,9 +187,40 @@ The same parameter groups apply to both ROS1 and ROS2 (in their respective
 | `sensors/lidar` | `min_range`, `range_cov`, `angle_cov` | LiDAR range gate and measurement noise |
 | `sensors/lidar` | `point_filter_num` | keep every Nth raw point (1 = keep all) |
 | `sensors` | `t_exts`, `q_exts` | LiDAR→IMU extrinsic (translation, quaternion `w,x,y,z`) |
+| | `point_uncertainty`, `deskew_uncertainty` | how residuals are weighted, see [below](#residual-weighting) |
 | `downsample` | `resolution` | input downsample voxel size (m) |
+| `downsample` | `map_resolution` | voxel size of the scan added to the map (m); `0.0` = full density, `-1.0` (default) = the registration scan |
 | | `max_iter` | max iterations per update |
 | `voxel_map` | `resolution`, `max_layer`, `layer_size`, `max_point_size`, `plane_threshold` | voxel map structure and plane fitting |
+
+### Residual weighting
+
+Two switches select how the point-to-plane residuals are weighted. The defaults
+are the method of the paper.
+
+| `point_uncertainty` | `deskew_uncertainty` | Mode |
+|---|---|---|
+| `true` | `true` | per-point uncertainty with UAMC (default) |
+| `true` | `false` | per-point uncertainty from the LiDAR range and angle noise only |
+| `false` | not read | constant weight |
+
+- UAMC adds the pose uncertainty of the motion correction inside a scan to the
+  covariance of every point.
+- With `point_uncertainty: false` every residual has the same weight, a match is
+  accepted by a distance that grows with range, and planes are fit from running
+  sums, so the map does not store points. `range_cov` and `angle_cov` are not read.
+
+On four TartanDrive drives (off-road, 1 thread) the constant weight was more
+accurate than the default and used less memory:
+
+| | default (`map_resolution: -1.0`, a 0.5 m scan) | constant weight (`map_resolution: 0.25`) |
+|---|---|---|
+| ATE [m] | 2.19 to 6.02 | 0.84 to 2.16 |
+| RPE 10 m [m] | 0.29 to 1.14 | 0.20 to 0.46 |
+| Peak memory [GB] | 1.3 to 3.7 | 0.24 to 0.46 |
+
+The map resolution differs between the two columns, so the gap may not come from the
+weighting alone. Results per drive are in [CHANGELOG.md](CHANGELOG.md).
 
 ______________________________________________________________________
 

@@ -15,6 +15,7 @@ namespace se3_lio {
 struct InputType {
     Eigen::Vector3d gyro;
     Eigen::Vector3d acc;
+    bool held = false;  // IMU gap: the pose is held over this step
 };
 
 using CovTuple = std::tuple<CovMatrix, MeasCovMatrix>;
@@ -33,6 +34,9 @@ public:
     void setIMUNoise(double _gyr_noise, double _acc_noise, double _bg_noise, double _ba_noise);
 
     void setLiDARNoise(double _range_noise, double _angle_noise);
+
+    // Add the pose uncertainty of the within-scan motion correction (UAMC) to every point.
+    void setDeskewUncertainty(bool _enable) { deskew_uncertainty_ = _enable; }
 
     void setVerbose(bool _verbose) { verbose_ = _verbose; }
 
@@ -56,6 +60,8 @@ public:
      * @return bool
      */
     bool isValid();
+
+    bool isInitialized() const { return is_initialized_; }
 
     /**
      * @brief Calculate the initial gravity from the mean values of the
@@ -144,9 +150,12 @@ private:
 
     double range_noise_;
     double angle_noise_;
+    bool deskew_uncertainty_ = true;
 
-    Eigen::Vector3d init_mean_acc_;
-    Eigen::Vector3d init_mean_gyr_;
+    // Running means over the init IMU window; the first update is
+    // x += (a - x) / 1, so x must start at zero or it inherits heap garbage.
+    Eigen::Vector3d init_mean_acc_ = Eigen::Vector3d::Zero();
+    Eigen::Vector3d init_mean_gyr_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d init_cov_acc_;
     Eigen::Vector3d init_cov_gyr_;
 
