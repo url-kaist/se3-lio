@@ -5,6 +5,12 @@
 namespace se3_lio::pipeline {
 
 SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
+    // Eigen sizes its GEMM blocking from the cache sizes it reads via cpuid once
+    // per process. On a hybrid CPU the answer depends on which core ran the first
+    // product, and a different blocking sums in a different order, so one input
+    // gave two bit-different trajectories. Pin the sizes.
+    Eigen::setCpuCacheSizes(48 * 1024, 2 * 1024 * 1024, 36 * 1024 * 1024);
+
     state_predictor_.setIMUNoise(config_.gyr_noise, config_.acc_noise, config_.bg_noise,
                                  config_.ba_noise);
     state_predictor_.setLiDARNoise(config_.lidar_range_noise, config_.lidar_angle_noise);
@@ -30,6 +36,26 @@ SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
     state_updater_.setMap(map_manager_);
 }
 
+void SE3_LIO::prepareClouds(Measurement &_measurement) {
+    if (config_.map_downsample_resolution >= 0.0) {
+        _measurement.map_lidar = _measurement.lidar;
+        if (config_.map_downsample_resolution > 0.0)
+            downsampleCloud(_measurement.map_lidar, config_.map_downsample_resolution);
+        if (config_.point_uncertainty)
+            state_predictor_.calculateUndistCloudCov(_measurement.map_lidar);
+    }
+
+    downsampleCloud(_measurement.lidar, config_.downsample_resolution);
+    if (config_.point_uncertainty) state_predictor_.calculateUndistCloudCov(_measurement.lidar);
+}
+
+void SE3_LIO::updateMap(const Measurement &_measurement) {
+    map_manager_->setState(state_);
+    map_manager_->setMeasurement(config_.map_downsample_resolution >= 0.0 ? _measurement.map_lidar
+                                                                          : _measurement.lidar);
+    map_manager_->updateMap();
+}
+
 void SE3_LIO::estimatePose(MeasurementPtr &_measurement_ptr) {
     state_predictor_.setState(state_);
     state_predictor_.setMeasurement(_measurement_ptr);
@@ -38,19 +64,13 @@ void SE3_LIO::estimatePose(MeasurementPtr &_measurement_ptr) {
 
     if (!state_predictor_.isValid()) return;
 
-    _measurement_ptr->raw_lidar = _measurement_ptr->lidar;
-    downsampleCloud(_measurement_ptr->lidar, config_.downsample_resolution);
-
-    if (config_.point_uncertainty)
-        state_predictor_.calculateUndistCloudCov(_measurement_ptr->lidar);
+    prepareClouds(*_measurement_ptr);
 
     state_updater_.setState(state_);
     state_updater_.setMeasurement(_measurement_ptr);
     state_ = state_updater_.updateState();
 
-    map_manager_->setState(state_);
-    map_manager_->setMeasurement(_measurement_ptr->lidar);
-    map_manager_->updateMap();
+    updateMap(*_measurement_ptr);
 }
 
 void SE3_LIO::estimatePoseWithGPS_v2(MeasurementPtr &_measurement_ptr) {
@@ -61,18 +81,13 @@ void SE3_LIO::estimatePoseWithGPS_v2(MeasurementPtr &_measurement_ptr) {
 
     if (!state_predictor_.isValid()) return;
 
-    downsampleCloud(_measurement_ptr->lidar, config_.downsample_resolution);
-
-    if (config_.point_uncertainty)
-        state_predictor_.calculateUndistCloudCov(_measurement_ptr->lidar);
+    prepareClouds(*_measurement_ptr);
 
     state_updater_.setState(state_);
     state_updater_.setMeasurement(_measurement_ptr);
     state_ = state_updater_.updateState_v2();
 
-    map_manager_->setState(state_);
-    map_manager_->setMeasurement(_measurement_ptr->lidar);
-    map_manager_->updateMap();
+    updateMap(*_measurement_ptr);
 }
 
 }  // namespace se3_lio::pipeline

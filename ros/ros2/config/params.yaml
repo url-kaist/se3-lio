@@ -29,6 +29,7 @@
 
     downsample:
       resolution: 0.5
+      map_resolution: -1.0   # scan density fed to the map [m]; 0.0 = full density, -1.0 = the registration scan
 
     max_iter: 4
 

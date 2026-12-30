@@ -73,7 +73,7 @@ struct Measurement {
 
     std::vector<IMU> imu;
     LiDAR lidar;
-    LiDAR raw_lidar;     // raw lidar points
+    LiDAR map_lidar;     // the scan handed to the map when map_downsample_resolution >= 0
     LiDAR merged_lidar;  // merged lidar points on IMU
     GPS gps;
 };

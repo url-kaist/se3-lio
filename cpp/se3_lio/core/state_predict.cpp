@@ -5,6 +5,10 @@
 
 namespace se3_lio {
 
+// An IMU step longer than this is a data drop, not a sample. Normal steps are
+// <= 0.1 s; integrating stale IMU across a real gap runs the velocity away.
+constexpr double kImuGapThresh = 0.5;
+
 StatePredict::StatePredict() {
     measurement_.reset(new Measurement());
     init_cov_ = CovMatrix::Identity() * 0.0001;
@@ -241,8 +245,16 @@ State StatePredict::predictState() {
         State pred_state;
         CovTuple cov_tuple;
 
-        std::tie(pred_state, cov_tuple) =
-            predictStateWithCov(last_state, input, tail_time - head_time);
+        double step_dt = tail_time - head_time;
+        if (step_dt > kImuGapThresh) {
+            // Hold the pose and stop: assumes the platform stood still through
+            // the gap. The next scan re-registers against the map.
+            pred_state = last_state;
+            pred_state.vel.setZero();
+            cov_tuple = std::make_tuple(CovMatrix::Identity(), MeasCovMatrix::Zero());
+        } else {
+            std::tie(pred_state, cov_tuple) = predictStateWithCov(last_state, input, step_dt);
+        }
         pred_state.stamp = tail_time;
 
         F_x_forward_vec_.push_back(std::get<0>(cov_tuple));
@@ -262,6 +274,13 @@ State StatePredict::predictState() {
 
     last_imu_vec_ = measurement_->imu;
     if (last_imu_vec_.size() != 0) last_imu_ = last_imu_vec_.back();
+
+    if (!last_state.pose.allFinite() || !last_state.vel.allFinite()) {
+        std::cerr << "StatePredict: non-finite state at " << cloud_end_time_
+                  << ", dropping this scan" << std::endl;
+        is_valid_ = false;
+        return init_state_;
+    }
     is_valid_ = true;
 
     return last_state;

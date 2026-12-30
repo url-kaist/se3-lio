@@ -60,6 +60,8 @@ public:
      */
     bool isValid();
 
+    bool isInitialized() const { return is_initialized_; }
+
     /**
      * @brief Calculate the initial gravity from the mean values of the
      * accelerometer
@@ -149,8 +151,10 @@ private:
     double angle_noise_;
     bool deskew_uncertainty_ = true;
 
-    Eigen::Vector3d init_mean_acc_;
-    Eigen::Vector3d init_mean_gyr_;
+    // Running means over the init IMU window; the first update is
+    // x += (a - x) / 1, so x must start at zero or it inherits heap garbage.
+    Eigen::Vector3d init_mean_acc_ = Eigen::Vector3d::Zero();
+    Eigen::Vector3d init_mean_gyr_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d init_cov_acc_;
     Eigen::Vector3d init_cov_gyr_;
 
