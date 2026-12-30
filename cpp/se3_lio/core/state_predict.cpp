@@ -84,11 +84,6 @@ void StatePredict::initState() {
 
     last_imu_ = measurement_->imu.back();
 
-    InputType input;
-    input.gyro = last_imu_.angular_velocity;
-    input.acc = last_imu_.linear_acceleration / last_imu_.linear_acceleration.norm() * 9.81;
-    inputs_.push_back(input);
-
     if (imu_count_ > 20) {
         is_init_imu_ = true;
         is_initialized_ = true;
@@ -115,6 +110,7 @@ State StatePredict::predictState() {
     State last_state = init_state_;
 
     pred_states_ = {last_state};
+    inputs_.clear();
     pred_states_forward_ = {last_state};
     pred_states_backward_ = {last_state};
 
@@ -349,7 +345,7 @@ void StatePredict::undistortCloud() {
     for (int state_idx = pred_states_.size() - 1; state_idx > 0; state_idx--) {
         State head_state = pred_states_[state_idx - 1];
         State tail_state = pred_states_[state_idx];
-        InputType input = inputs_[state_idx];
+        InputType input = inputs_[state_idx - 1];  // the step from head to tail
 
         Eigen::Matrix4d head_pose = head_state.pose;
         Eigen::Vector3d head_vel = head_state.vel;
@@ -567,7 +563,7 @@ void StatePredict::calculateUndistCloudCov(LiDAR &_measurement) {
         State tail_state = pred_states_[state_idx + 1];
 
         Eigen::Matrix3d head_rot = head_state.rot();
-        InputType input = inputs_[state_idx + 1];
+        InputType input = inputs_[state_idx];  // the step from head to tail
         Eigen::Vector3d angvel_hat = input.gyro - tail_state.bg;
 
         Eigen::Matrix4d rel_pose = std::get<0>(rel_poses_with_cov[state_idx]);
