@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-30)
 
 The default is still the method of the paper. Its trajectories change because of
 the fixes below, for better or worse depending on the drive (see Results).
