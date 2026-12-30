@@ -32,11 +32,11 @@ jobs:
         os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Build test wheel (only PRs — one build to confirm it works)
+      - name: Build test wheels (PRs and main)
         if: github.event_name != 'release'
         uses: pypa/cibuildwheel@v2.22.0
         env:
-          CIBW_BUILD: "cp310-*"
+          CIBW_BUILD: "cp310-* cp312-*"
         with:
           package-dir: ${{ github.workspace }}/python/
       - name: Build all wheels (on release)

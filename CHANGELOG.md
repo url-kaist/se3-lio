@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 (2026-12-30)
+
+The first 0.4 release on PyPI. The code is the same as in 0.4.0, whose wheel build
+failed.
+
+### Fixed
+- The wheel build installs a prebuilt numpy for its import test. The test stopped on
+  Python 3.12, where the newest numpy has no wheel for the build image.
+- The build on `main` and on pull requests also tests Python 3.12.
+
 ## 0.4.0 (2026-12-30)
 
 The default is still the method of the paper. Its trajectories change because of
