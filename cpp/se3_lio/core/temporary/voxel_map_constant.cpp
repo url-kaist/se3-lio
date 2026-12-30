@@ -153,9 +153,6 @@ void build_single_residual(const SourcePoint &pv,
                 }
             }
             return;
-        } else {
-            is_sucess = false;
-            return;
         }
     }
 }

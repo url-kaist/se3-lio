@@ -210,7 +210,17 @@ are the method of the paper.
   accepted by a distance that grows with range, and planes are fit from running
   sums, so the map does not store points. `range_cov` and `angle_cov` are not read.
 
-<!-- RESULTS -->
+On four TartanDrive drives (off-road, 1 thread) the constant weight was more
+accurate than the default and used less memory:
+
+| | default (`map_resolution: -1.0`, a 0.5 m scan) | constant weight (`map_resolution: 0.25`) |
+|---|---|---|
+| ATE [m] | 2.19 to 6.02 | 0.84 to 2.16 |
+| RPE 10 m [m] | 0.29 to 1.14 | 0.20 to 0.46 |
+| Peak memory [GB] | 1.3 to 3.7 | 0.24 to 0.46 |
+
+The map resolution differs between the two columns, so the gap may not come from the
+weighting alone. Results per drive are in [CHANGELOG.md](CHANGELOG.md).
 
 ______________________________________________________________________
 

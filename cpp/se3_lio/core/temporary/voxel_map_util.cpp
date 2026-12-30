@@ -177,9 +177,6 @@ void build_single_residual(const pointWithCov &pv,
                 }
             }
             return;
-        } else {
-            is_sucess = false;
-            return;
         }
     }
 }

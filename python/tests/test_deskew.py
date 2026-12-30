@@ -69,3 +69,37 @@ def test_backward_steps_use_their_own_input(mode):
     print(f"rms before the last state {_rms(err[before]):.4f} m, after it {_rms(err[~before]):.4f} m")
     assert _rms(err[before]) < 0.01
     assert _rms(err[~before]) < 0.01
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_imu_gap_holds_the_points(mode):
+    # The body drives at 2 m/s, then the IMU and the scans stop for 1 s, and it stands still from then on. The first scan
+    # after the gap starts before its first IMU sample, and none of its points may be moved.
+    odom = SE3LIO(SE3LIOConfig(downsample_resolution=0.001, map_downsample_resolution=0.0, **MODES[mode]), np.eye(4))
+    period, gap_beg, gap, overlap, n = 0.1, 2.5, 1.0, 0.06, 4000
+    pos = lambda t: np.interp(t, [1.0, 2.0], [0.0, 1.0]) ** 2 + 2.0 * (np.clip(t, 2.0, gap_beg) - 2.0)  # x of the body
+    a = np.random.default_rng(0).uniform(-np.pi, np.pi, n)
+    z = np.linspace(-3, 3, n)  # names the point
+
+    def scan(beg, t0, end):
+        dt = np.linspace(0.0, end - beg, n)
+        body = np.c_[RANGE * np.cos(a) - pos(beg + dt), RANGE * np.sin(a), z]
+        t_imu = np.arange(t0 + 0.0025, end, 0.005)
+        imu = np.zeros((len(t_imu), 7))
+        imu[:, 0], imu[:, 3] = t_imu, 9.81
+        imu[:, 1] = np.where((t_imu > 1.0) & (t_imu < 2.0), 2.0, 0.0)
+        state, cloud = odom.register_frame(body, dt, imu, beg)
+        return body, beg + dt < t_imu[0] - 1e-4, state, cloud
+
+    for k in range(round(gap_beg / period)):
+        *_, state, _ = scan(k * period, k * period, (k + 1) * period - 1e-4)
+    assert np.linalg.norm(state.vel) > 1.0
+
+    restart = gap_beg + gap
+    body, in_gap, _, cloud = scan(restart - overlap, restart, restart + period - 1e-4)
+    i = np.clip(np.round((cloud[:, 2] + 3) / 6 * (n - 1)).astype(int), 0, n - 1)
+    err, in_gap = np.linalg.norm(cloud[:, :2] - body[i, :2], axis=1), in_gap[i]
+    assert in_gap.sum() > 1000
+    print(f"max in the gap {err[in_gap].max():.4f} m, after it {err[~in_gap].max():.4f} m")
+    assert err[in_gap].max() < 0.01
+    assert err[~in_gap].max() < 0.01

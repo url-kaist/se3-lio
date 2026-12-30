@@ -15,6 +15,7 @@ namespace se3_lio {
 struct InputType {
     Eigen::Vector3d gyro;
     Eigen::Vector3d acc;
+    bool held = false;  // IMU gap: the pose is held over this step
 };
 
 using CovTuple = std::tuple<CovMatrix, MeasCovMatrix>;

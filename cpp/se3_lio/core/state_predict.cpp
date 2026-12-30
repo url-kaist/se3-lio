@@ -235,14 +235,16 @@ State StatePredict::predictState() {
         input.gyro = angvel_avr;
         input.acc = acc_avr;
 
+        double step_dt = tail_time - head_time;
+        input.held = step_dt > kImuGapThresh;
+
         inputs_forward_.push_back(input);
         inputs_.push_back(input);
 
         State pred_state;
         CovTuple cov_tuple;
 
-        double step_dt = tail_time - head_time;
-        if (step_dt > kImuGapThresh) {
+        if (input.held) {
             // Hold the pose and stop: assumes the platform stood still through
             // the gap. The next scan re-registers against the map.
             pred_state = last_state;
@@ -362,6 +364,7 @@ void StatePredict::undistortCloud() {
             Eigen::Matrix<double, 6, 1> twist;
             twist.block<3, 1>(0, 0) = head_vel + 0.5 * tail_acc * dt;
             twist.block<3, 1>(3, 0) = tail_gyro;
+            if (input.held) twist.setZero();
             Eigen::Matrix4d lidar_pose = head_pose * Sophus::SE3d::exp(twist * dt).matrix();
             Eigen::Matrix4f rel_pose = (last_pose.inverse() * lidar_pose).cast<float>();
 
@@ -565,6 +568,7 @@ void StatePredict::calculateUndistCloudCov(LiDAR &_measurement) {
         Eigen::Matrix3d head_rot = head_state.rot();
         InputType input = inputs_[state_idx];  // the step from head to tail
         Eigen::Vector3d angvel_hat = input.gyro - tail_state.bg;
+        if (input.held) angvel_hat.setZero();
 
         Eigen::Matrix4d rel_pose = std::get<0>(rel_poses_with_cov[state_idx]);
         Eigen::Matrix<double, 6, 6> rel_pose_cov = std::get<1>(rel_poses_with_cov[state_idx]);

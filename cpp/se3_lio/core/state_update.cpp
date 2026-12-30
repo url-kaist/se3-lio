@@ -90,7 +90,7 @@ bool StateUpdate::measurementModel(State _state) {
         return false;
     }
 
-    h_x_.resize(num_inliers, 12);
+    h_x_.resize(num_inliers, 6);
     h_.resize(num_inliers, 1);
     R_.resize(num_inliers, 1);
 
@@ -141,7 +141,7 @@ bool StateUpdate::measurementModelConstant(State _state) {
         return false;
     }
 
-    h_x_.resize(num_inliers, 12);
+    h_x_.resize(num_inliers, 6);
     h_.resize(num_inliers, 1);
     R_.resize(num_inliers, 1);
     R_.setConstant(1.0 / kPointCov);
