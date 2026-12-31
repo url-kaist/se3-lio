@@ -28,11 +28,13 @@ LioNode::LioNode() : Node("se3_lio_node") {
     this->declare_parameter<double>("sensors.imu.gyr_cov", 0.1);
     this->declare_parameter<double>("sensors.imu.b_acc_cov", 0.0001);
     this->declare_parameter<double>("sensors.imu.b_gyr_cov", 0.0001);
+    this->declare_parameter<std::string>("sensors.imu.vel_convention", "world");
 
     this->get_parameter("sensors.imu.acc_cov", se3_lio_config_.acc_noise);
     this->get_parameter("sensors.imu.gyr_cov", se3_lio_config_.gyr_noise);
     this->get_parameter("sensors.imu.b_acc_cov", se3_lio_config_.bg_noise);
     this->get_parameter("sensors.imu.b_gyr_cov", se3_lio_config_.ba_noise);
+    this->get_parameter("sensors.imu.vel_convention", se3_lio_config_.vel_convention);
 
     this->declare_parameter<double>("sensors.lidar.min_range", 0.1);
     this->declare_parameter<double>("sensors.lidar.range_cov", 0.001);
@@ -52,9 +54,11 @@ LioNode::LioNode() : Node("se3_lio_node") {
     this->get_parameter("sensors.t_exts", lidar_extrinsic_t);
     this->get_parameter("sensors.q_exts", lidar_extrinsic_q);
 
+    this->declare_parameter<bool>("gravity_align", false);
     this->declare_parameter<bool>("point_uncertainty", true);
     this->declare_parameter<bool>("deskew_uncertainty", true);
 
+    this->get_parameter("gravity_align", se3_lio_config_.gravity_align);
     this->get_parameter("point_uncertainty", se3_lio_config_.point_uncertainty);
     this->get_parameter("deskew_uncertainty", se3_lio_config_.deskew_uncertainty);
 

@@ -38,6 +38,9 @@ public:
     // Add the pose uncertainty of the within-scan motion correction (UAMC) to every point.
     void setDeskewUncertainty(bool _enable) { deskew_uncertainty_ = _enable; }
 
+    // Start with the world z axis up instead of in the first IMU frame.
+    void setGravityAlign(bool _enable) { gravity_align_ = _enable; }
+
     void setVerbose(bool _verbose) { verbose_ = _verbose; }
 
     /**
@@ -111,6 +114,8 @@ public:
     void calculateUndistCloudCov(LiDAR &_measuremnt);
 
 private:
+    void setGravInitCov();
+
     MeasurementPtr measurement_;
 
     State init_state_;
@@ -151,6 +156,7 @@ private:
     double range_noise_;
     double angle_noise_;
     bool deskew_uncertainty_ = true;
+    bool gravity_align_ = false;
 
     // Running means over the init IMU window; the first update is
     // x += (a - x) / 1, so x must start at zero or it inherits heap garbage.

@@ -16,6 +16,9 @@ class SE3LIOConfig(BaseModel):
     bg_noise: float = 0.0001
     ba_noise: float = 0.0001
 
+    gravity_align: bool = False
+    vel_convention: str = "world"
+
     lidar_range_noise: float = 0.001
     lidar_angle_noise: float = 0.01
 
@@ -35,6 +38,7 @@ class SE3LIOConfig(BaseModel):
     voxel_map_sliding_en: bool = False
     voxel_map_sliding_thresh: float = 8.0
     voxel_map_half_size: int = 50
+    voxel_map_keep_points: bool = False
 
     verbose: bool = False
 
@@ -88,6 +92,8 @@ def load_node_params(params_path):
         gyr_noise=_get(params, "sensors.imu.gyr_cov", 0.1),
         bg_noise=_get(params, "sensors.imu.b_acc_cov", 0.0001),
         ba_noise=_get(params, "sensors.imu.b_gyr_cov", 0.0001),
+        gravity_align=bool(_get(params, "gravity_align", False)),
+        vel_convention=str(_get(params, "sensors.imu.vel_convention", "world")),
         lidar_range_noise=_get(params, "sensors.lidar.range_cov", 0.001),
         lidar_angle_noise=_get(params, "sensors.lidar.angle_cov", 0.01),
         point_uncertainty=bool(_get(params, "point_uncertainty", True)),
@@ -103,6 +109,7 @@ def load_node_params(params_path):
         voxel_map_sliding_en=bool(_get(params, "voxel_map.map_sliding_en", False)),
         voxel_map_sliding_thresh=float(_get(params, "voxel_map.sliding_thresh", 8.0)),
         voxel_map_half_size=int(_get(params, "voxel_map.half_map_size", 50)),
+        voxel_map_keep_points=bool(_get(params, "voxel_map.keep_points", False)),
         verbose=bool(_get(params, "verbose", False)),
     )
 

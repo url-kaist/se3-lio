@@ -16,6 +16,7 @@ void buildVoxelMap(const std::vector<MapPoint> &input_points,
                    const std::vector<int> &layer_point_size,
                    const int max_points_size,
                    const float planer_threshold,
+                   const bool keep_points,
                    std::unordered_map<VOXEL_LOC, OctoTree *> &feat_map) {
     uint plsize = input_points.size();
     for (uint i = 0; i < plsize; i++) {
@@ -36,6 +37,7 @@ void buildVoxelMap(const std::vector<MapPoint> &input_points,
         } else {
             OctoTree *octo_tree = new OctoTree(max_layer, 0, layer_point_size, max_points_size,
                                                planer_threshold);
+            octo_tree->keep_points_ = keep_points;
             feat_map[position] = octo_tree;
             feat_map[position]->quater_length_ = voxel_size / 4;
             feat_map[position]->voxel_center_[0] = (0.5 + position.x) * voxel_size;
@@ -57,6 +59,7 @@ void updateVoxelMapOMP(const std::vector<MapPoint> &input_points,
                        const std::vector<int> &layer_point_size,
                        const int max_points_size,
                        const float planer_threshold,
+                       const bool keep_points,
                        std::unordered_map<VOXEL_LOC, OctoTree *> &feat_map) {
     std::unordered_map<VOXEL_LOC, std::vector<MapPoint>> position_index_map;
     int insert_count = 0, update_count = 0;
@@ -79,6 +82,7 @@ void updateVoxelMapOMP(const std::vector<MapPoint> &input_points,
             insert_count++;
             OctoTree *octo_tree = new OctoTree(max_layer, 0, layer_point_size, max_points_size,
                                                planer_threshold);
+            octo_tree->keep_points_ = keep_points;
             feat_map[position] = octo_tree;
             feat_map[position]->quater_length_ = voxel_size / 4;
             feat_map[position]->voxel_center_[0] = (0.5 + position.x) * voxel_size;

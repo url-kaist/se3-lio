@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+All new options are off by default, and the default trajectories do not change.
+
+### Added
+- `gravity_align` (default `false`). `true` starts with the world z axis up and x along
+  the horizontal part of the IMU x axis. The IMU mounting goes into the first pose.
+- `sensors.imu.vel_convention` (default `world`). `local` defines the velocity error as
+  `v = v_hat + dv`, the form the propagation Jacobian is derived for.
+- `voxel_map.keep_points` (default `false`) and `SE3LIO.export_map()`: the points of the
+  local map in the world frame.
+- CMake option `SE3_LIO_BODY_GRAVITY` (default `OFF`): gravity as a body-frame state
+  with three components.
+- `python/tests/test_jacobian.py`.
+
 ## 0.4.1 (2026-12-30)
 
 The first 0.4 release on PyPI. The code is the same as in 0.4.0, whose wheel build

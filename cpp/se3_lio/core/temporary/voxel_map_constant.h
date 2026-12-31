@@ -58,7 +58,8 @@ typedef struct Plane {
 class OctoTree {
 public:
     // Points are kept only until the node is initialised (the split needs them);
-    // after that the plane is refit from the running sums alone.
+    // after that the plane is refit from the running sums alone. With keep_points_ the
+    // leaves keep them.
     std::vector<MapPoint> temp_points_;
     Plane *plane_ptr_;
     int max_layer_;
@@ -75,6 +76,7 @@ public:
     int max_points_size_;
     bool init_octo_;
     bool update_enable_;
+    bool keep_points_ = false;  // leaves hold their points for ManageMap::exportMap
     // Running sums about voxel_center_: count, sum, sum of outer products.
     int n_;
     Eigen::Vector3d sum_;
@@ -172,7 +174,7 @@ public:
             }
             init_octo_ = true;
             new_points_num_ = 0;
-            std::vector<MapPoint>().swap(temp_points_);
+            if (!(keep_points_ && octo_state_ == 0)) std::vector<MapPoint>().swap(temp_points_);
         }
     }
 
@@ -203,6 +205,7 @@ public:
                 leaves_[leafnum]->voxel_center_[2] =
                     voxel_center_[2] + (2 * xyz[2] - 1) * quater_length_;
                 leaves_[leafnum]->quater_length_ = quater_length_ / 2;
+                leaves_[leafnum]->keep_points_ = keep_points_;
             }
             leaves_[leafnum]->buffer_point(temp_points_[i]);
         }
@@ -221,7 +224,8 @@ public:
 
                     leaves_[i]->init_octo_ = true;
                     leaves_[i]->new_points_num_ = 0;
-                    std::vector<MapPoint>().swap(leaves_[i]->temp_points_);
+                    if (!(keep_points_ && leaves_[i]->octo_state_ == 0))
+                        std::vector<MapPoint>().swap(leaves_[i]->temp_points_);
                 }
             }
         }
@@ -232,6 +236,7 @@ public:
     void update_leaf(const MapPoint &pv) {
         if (!update_enable_) return;
         accumulate(pv);
+        if (keep_points_) temp_points_.push_back(pv);
         new_points_num_++;
         if (new_points_num_ > update_size_threshold_) {
             fit_plane(plane_ptr_);
@@ -279,6 +284,7 @@ public:
                         leaves_[leafnum]->voxel_center_[2] =
                             voxel_center_[2] + (2 * xyz[2] - 1) * quater_length_;
                         leaves_[leafnum]->quater_length_ = quater_length_ / 2;
+                        leaves_[leafnum]->keep_points_ = keep_points_;
                         leaves_[leafnum]->UpdateOctoTree(pv);
                     }
                 } else {
@@ -295,6 +301,7 @@ void buildVoxelMap(const std::vector<MapPoint> &input_points,
                    const std::vector<int> &layer_point_size,
                    const int max_points_size,
                    const float planer_threshold,
+                   const bool keep_points,
                    std::unordered_map<VOXEL_LOC, OctoTree *> &feat_map);
 
 void updateVoxelMapOMP(const std::vector<MapPoint> &input_points,
@@ -303,6 +310,7 @@ void updateVoxelMapOMP(const std::vector<MapPoint> &input_points,
                        const std::vector<int> &layer_point_size,
                        const int max_points_size,
                        const float planer_threshold,
+                       const bool keep_points,
                        std::unordered_map<VOXEL_LOC, OctoTree *> &feat_map);
 
 void build_single_residual(const SourcePoint &pv,

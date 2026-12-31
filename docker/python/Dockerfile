@@ -15,6 +15,9 @@ WORKDIR /src
 COPY cpp ./cpp
 COPY python ./python
 COPY README.md ./README.md
-RUN pip install --no-cache-dir --no-build-isolation "./python[viz,rerun]"
+# --build-arg BODY_GRAVITY=ON builds the body-frame gravity state (SE3_LIO_BODY_GRAVITY).
+ARG BODY_GRAVITY=OFF
+RUN SKBUILD_CMAKE_DEFINE="SE3_LIO_BODY_GRAVITY=${BODY_GRAVITY}" \
+    pip install --no-cache-dir --no-build-isolation "./python[viz,rerun]"
 WORKDIR /ws
 CMD ["bash"]

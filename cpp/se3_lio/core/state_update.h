@@ -23,6 +23,9 @@ public:
 
     void setManageMapConfig(ManageMapConfig _config);
 
+    // Velocity error convention, see boxplus in lie.h.
+    void setVelLocal(bool _local) { vel_local_ = _local; }
+
     /**
      * @brief Set the State
      *
@@ -79,6 +82,7 @@ public:
 
 private:
     ManageMapConfig map_config_;
+    bool vel_local_ = false;
 
     void appendGPSResidual(const State &state);
 

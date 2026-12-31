@@ -61,8 +61,13 @@ enum NoiseIdx {
     N_B_ACC = 9,
 };
 
-#define DOF_DIM 17
+#ifdef SE3_LIO_BODY_GRAVITY
+#define DOF_DIM 18  // gravity: body-frame R^3
+#define ERR_DIM 18
+#else
+#define DOF_DIM 17  // gravity: world-frame S^2
 #define ERR_DIM 17
+#endif
 #define INPUT_DIM 12
 using ErrVector = Eigen::Matrix<double, ERR_DIM, 1>;
 using CovMatrix = Eigen::Matrix<double, ERR_DIM, ERR_DIM>;

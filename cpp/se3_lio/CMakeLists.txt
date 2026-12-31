@@ -15,6 +15,8 @@ endif ()
 option(USE_CCACHE "Build using Ccache if found on the path" ON)
 option(USE_SYSTEM_EIGEN3 "Use system pre-installed Eigen" ON)
 option(USE_SYSTEM_SOPHUS "Use system pre-installed Sophus" ON)
+# A build option, not a runtime key: the size of the error state is a compile-time constant.
+option(SE3_LIO_BODY_GRAVITY "Gravity as a body-frame R^3 state instead of a world-frame S^2 state" OFF)
 include(${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/find_dependencies.cmake)
 
 # Setup build options
@@ -22,6 +24,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/find_dependencies.cmake)
 add_subdirectory(synchronizer)
 add_subdirectory(pipeline)
 add_subdirectory(core)
+if(SE3_LIO_BODY_GRAVITY)
+    target_compile_definitions(core PUBLIC SE3_LIO_BODY_GRAVITY)
+endif()
 
 install(TARGETS synchronizer DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/se3_lio)
 install(TARGETS pipeline DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/se3_lio)

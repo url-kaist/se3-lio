@@ -13,6 +13,7 @@ LioNode::LioNode(ros::NodeHandle &nh, ros::NodeHandle &nh_private) : nh_(nh), pn
     pnh_.param<double>("/sensors/imu/gyr_cov", se3_lio_config_.gyr_noise, 0.1);
     pnh_.param<double>("/sensors/imu/b_acc_cov", se3_lio_config_.bg_noise, 0.0001);
     pnh_.param<double>("/sensors/imu/b_gyr_cov", se3_lio_config_.ba_noise, 0.0001);
+    pnh_.param<std::string>("/sensors/imu/vel_convention", se3_lio_config_.vel_convention, "world");
 
     pnh_.param<double>("/sensors/lidar/min_range", lidar_min_range_, 0.1);
     pnh_.param<int>("/sensors/lidar/point_filter_num", lidar_point_filter_num_, 1);
@@ -25,6 +26,7 @@ LioNode::LioNode(ros::NodeHandle &nh, ros::NodeHandle &nh_private) : nh_(nh), pn
     pnh_.param<std::vector<double>>("/sensors/t_exts", lidar_extrinsic_t, {0.0, 0.0, 0.0});
     pnh_.param<std::vector<double>>("/sensors/q_exts", lidar_extrinsic_q, {1.0, 0.0, 0.0, 0.0});
 
+    pnh_.param<bool>("/gravity_align", se3_lio_config_.gravity_align, false);
     pnh_.param<bool>("/point_uncertainty", se3_lio_config_.point_uncertainty, true);
     pnh_.param<bool>("/deskew_uncertainty", se3_lio_config_.deskew_uncertainty, true);
 

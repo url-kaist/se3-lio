@@ -47,6 +47,23 @@ inline std::vector<constant_weight::MapPoint> transformGlobalPoints(const LiDAR 
     return pv_list;
 }
 
+namespace {
+
+const Eigen::Vector3d &pointOf(const ::MapPoint &p) { return p.point; }
+const Eigen::Vector3d &pointOf(const constant_weight::MapPoint &p) { return p; }
+
+// A split node (octo_state_ 1) may still hold a copy of the points it gave to its children.
+template <typename Node>
+void collectPoints(const Node *node, std::vector<Eigen::Vector3d> &points) {
+    if (node == nullptr) return;
+    if (node->octo_state_ == 0) {
+        for (const auto &p : node->temp_points_) points.push_back(pointOf(p));
+    }
+    for (int i = 0; i < 8; i++) collectPoints(node->leaves_[i], points);
+}
+
+}  // namespace
+
 ManageMap::ManageMap(ManageMapConfig _config) : config_(_config) {
     is_initialized_ = false;
 
@@ -73,12 +90,12 @@ void ManageMap::initMap() {
 
         buildVoxelMap(pv_list_, config_.resolution, config_.max_layer, config_.layer_size,
                       config_.max_point_size, config_.max_point_size, config_.plane_thres,
-                      voxel_map_);
+                      config_.keep_points, voxel_map_);
     } else {
         constant_weight::buildVoxelMap(transformGlobalPoints(undistorted_cloud_, curr_pose_),
                                        config_.resolution, config_.max_layer, config_.layer_size,
                                        config_.max_point_size, config_.plane_thres,
-                                       constant_voxel_map_);
+                                       config_.keep_points, constant_voxel_map_);
     }
 
     is_initialized_ = true;
@@ -101,6 +118,13 @@ std::vector<Plane> ManageMap::getPlanes() {
     return planes;
 }
 
+std::vector<Eigen::Vector3d> ManageMap::exportMap() const {
+    std::vector<Eigen::Vector3d> points;
+    for (const auto &voxel : voxel_map_) collectPoints(voxel.second, points);
+    for (const auto &voxel : constant_voxel_map_) collectPoints(voxel.second, points);
+    return points;
+}
+
 void ManageMap::updateMap() {
     curr_pose_ = curr_state_.pose;
     curr_pose_cov_ = curr_state_.pose_cov();
@@ -120,12 +144,13 @@ void ManageMap::updateMap() {
 
         updateVoxelMapOMP(pv_list_, config_.resolution, config_.max_layer, config_.layer_size,
                           config_.max_point_size, config_.max_point_size, config_.plane_thres,
-                          voxel_map_);
+                          config_.keep_points, voxel_map_);
     } else {
         constant_weight::updateVoxelMapOMP(transformGlobalPoints(undistorted_cloud_, curr_pose_),
                                            config_.resolution, config_.max_layer,
                                            config_.layer_size, config_.max_point_size,
-                                           config_.plane_thres, constant_voxel_map_);
+                                           config_.plane_thres, config_.keep_points,
+                                           constant_voxel_map_);
     }
 
     if (config_.map_sliding_en) {
