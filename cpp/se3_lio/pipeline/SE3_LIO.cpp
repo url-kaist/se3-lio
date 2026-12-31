@@ -1,6 +1,7 @@
 #include "SE3_LIO.h"
 
 #include <memory>
+#include <stdexcept>
 
 namespace se3_lio::pipeline {
 
@@ -15,6 +16,7 @@ SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
                                  config_.ba_noise);
     state_predictor_.setLiDARNoise(config_.lidar_range_noise, config_.lidar_angle_noise);
     state_predictor_.setDeskewUncertainty(config_.deskew_uncertainty);
+    state_predictor_.setGravityAlign(config_.gravity_align);
     state_predictor_.setVerbose(config_.verbose);
 
     se3_lio::ManageMapConfig manage_map_config;
@@ -27,6 +29,7 @@ SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
     manage_map_config.sliding_thresh = config_.voxel_map_sliding_thresh;
     manage_map_config.half_map_size = config_.voxel_map_half_size;
     manage_map_config.point_uncertainty = config_.point_uncertainty;
+    manage_map_config.keep_points = config_.voxel_map_keep_points;
     manage_map_config.verbose = config_.verbose;
 
     map_manager_ = std::make_shared<se3_lio::ManageMap>(manage_map_config);
@@ -34,6 +37,9 @@ SE3_LIO::SE3_LIO(const SE3_LIO_Config &_config) : config_(_config) {
     state_updater_ = se3_lio::StateUpdate(config_.max_iter);
     state_updater_.setManageMapConfig(manage_map_config);
     state_updater_.setMap(map_manager_);
+    if (config_.vel_convention != "world" && config_.vel_convention != "local")
+        throw std::invalid_argument("vel_convention must be world or local");
+    state_updater_.setVelLocal(config_.vel_convention == "local");
 }
 
 void SE3_LIO::prepareClouds(Measurement &_measurement) {

@@ -1,6 +1,7 @@
 #include "state_predict.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 
 namespace se3_lio {
@@ -15,12 +16,20 @@ StatePredict::StatePredict() {
     // init_cov_ = CovMatrix::Zero();
     init_cov_(9, 9) = init_cov_(10, 10) = init_cov_(11, 11) = 0.0001;   // bg
     init_cov_(12, 12) = init_cov_(13, 13) = init_cov_(14, 14) = 0.001;  // ba
-    init_cov_(15, 15) = init_cov_(16, 16) = 0.00001;                    // gravity
+    setGravInitCov();
 
     is_initialized_ = false;
     is_valid_ = false;
     is_init_imu_ = false;
 };
+
+void StatePredict::setGravInitCov() {
+    double cov = 0.00001;  // variance of the gravity direction (rad^2)
+#ifdef SE3_LIO_BODY_GRAVITY
+    cov *= 9.81 * 9.81;  // the S^2 chart is unit-scaled, the body-frame state is in m/s^2
+#endif
+    for (int i = GRAV; i < ERR_DIM; i++) init_cov_(i, i) = cov;
+}
 
 void StatePredict::setState(State _state) { init_state_ = _state; };
 
@@ -78,6 +87,21 @@ void StatePredict::initState() {
 
     init_state_.bg = init_mean_gyr_;
     init_state_.grav = -init_mean_acc_ / init_mean_acc_.norm() * 9.81;
+    if (gravity_align_) {
+        // World z up, x = IMU x on the horizon (IMU y when IMU x is close to vertical).
+        const Eigen::Vector3d up = init_mean_acc_.normalized();
+        const Eigen::Vector3d ref =
+            std::fabs(up.x()) < 0.99 ? Eigen::Vector3d::UnitX() : Eigen::Vector3d::UnitY();
+        const Eigen::Vector3d fwd = (ref - ref.dot(up) * up).normalized();
+        Eigen::Matrix3d R_wb;
+        R_wb.row(0) = fwd.transpose();
+        R_wb.row(1) = up.cross(fwd).transpose();
+        R_wb.row(2) = up.transpose();
+        init_state_.pose.block<3, 3>(0, 0) = R_wb;
+#ifndef SE3_LIO_BODY_GRAVITY
+        init_state_.grav = Eigen::Vector3d(0.0, 0.0, -9.81);
+#endif
+    }
     init_state_.covariance = init_cov_;
 
     init_state_.stamp = measurement_->imu.back().header.timestamp;
@@ -288,8 +312,12 @@ std::tuple<State, CovTuple> StatePredict::predictStateWithCov(State last_state,
                                                               InputType _input,
                                                               double dt) {
     Eigen::Vector3d angvel_hat = _input.gyro - last_state.bg;
-    Eigen::Vector3d acc_hat =
-        _input.acc - last_state.ba + last_state.rot().transpose() * last_state.grav;
+#ifdef SE3_LIO_BODY_GRAVITY
+    Eigen::Vector3d grav_body = last_state.grav;
+#else
+    Eigen::Vector3d grav_body = last_state.rot().transpose() * last_state.grav;
+#endif
+    Eigen::Vector3d acc_hat = _input.acc - last_state.ba + grav_body;
 
     State pred_state = last_state;
 
@@ -300,6 +328,9 @@ std::tuple<State, CovTuple> StatePredict::predictStateWithCov(State last_state,
     pred_state.pose = last_state.pose * Sophus::SE3d::exp(twist * dt).matrix();
     pred_state.vel = Sophus::SO3d::exp(-angvel_hat * dt).matrix() * (last_state.vel) +
                      acc_hat * dt;  // Should be updated
+#ifdef SE3_LIO_BODY_GRAVITY
+    pred_state.grav = Sophus::SO3d::exp(-angvel_hat * dt).matrix() * last_state.grav;
+#endif
 
     // Covariance
     CovMatrix F_x = CovMatrix::Identity();
@@ -309,14 +340,20 @@ std::tuple<State, CovTuple> StatePredict::predictStateWithCov(State last_state,
     F_x.block<6, 3>(POSE, VEL) = rightJacobian.block<6, 3>(0, 0) * dt;
     F_x.block<6, 3>(POSE, B_G) = -rightJacobian.block<6, 3>(0, 3) * dt;
 
-    F_x.block<3, 3>(VEL, ROT) = skew_sym(last_state.rot().transpose() * last_state.grav) * dt;
+    F_x.block<3, 3>(VEL, ROT) = skew_sym(grav_body) * dt;
     F_x.block<3, 3>(VEL, VEL) = Sophus::SO3d::exp(-angvel_hat * dt).matrix();
     F_x.block<3, 3>(VEL, B_G) = -Sophus::SO3d::exp(-angvel_hat * dt).matrix() *
                                 skew_sym(last_state.vel) *
                                 Sophus::SO3d::leftJacobian(angvel_hat * dt) * dt;
     F_x.block<3, 3>(VEL, B_A) = -Eigen::Matrix3d::Identity() * dt;
+#ifdef SE3_LIO_BODY_GRAVITY
+    // R g is constant for any gyro input, so its error only turns with the body.
+    F_x.block<3, 3>(VEL, GRAV) = Eigen::Matrix3d::Identity() * dt;
+    F_x.block<3, 3>(GRAV, GRAV) = Sophus::SO3d::exp(-angvel_hat * dt).matrix();
+#else
     F_x.block<3, 2>(VEL, GRAV) = last_state.rot().transpose() *
                                  S2_Mx(last_state.grav, Eigen::Vector2d::Zero()) * dt;
+#endif
 
     MeasCovMatrix F_w = MeasCovMatrix::Zero();
     F_w.block<6, 3>(POSE, N_GYRO) = -rightJacobian.block<6, 3>(0, 3) * dt;
@@ -352,9 +389,13 @@ void StatePredict::undistortCloud() {
         Eigen::Matrix4d head_pose = head_state.pose;
         Eigen::Vector3d head_vel = head_state.vel;
         Eigen::Vector3d tail_gyro = input.gyro - tail_state.bg;
+#ifdef SE3_LIO_BODY_GRAVITY
+        Eigen::Vector3d tail_acc = input.acc - tail_state.ba + tail_state.grav;
+#else
         Eigen::Vector3d tail_acc =
             input.acc - tail_state.ba +
             tail_state.rot().transpose() * tail_state.grav;  // Should be updated
+#endif
 
         double head_offset = head_state.stamp - cloud_beg_time_;
 
@@ -626,7 +667,7 @@ void StatePredict::reset() {
     init_cov_ = CovMatrix::Identity() * 0.0001;
     init_cov_(9, 9) = init_cov_(10, 10) = init_cov_(11, 11) = 0.0001;   // bg
     init_cov_(12, 12) = init_cov_(13, 13) = init_cov_(14, 14) = 0.001;  // ba
-    init_cov_(15, 15) = init_cov_(16, 16) = 0.00001;                    // gravity
+    setGravInitCov();
 };
 
 }  // namespace se3_lio

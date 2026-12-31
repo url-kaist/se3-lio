@@ -184,14 +184,25 @@ The same parameter groups apply to both ROS1 and ROS2 (in their respective
 |-------|-----|---------|
 | topics | `imu_topic`, `lidar_topic` | input topic names |
 | `sensors/imu` | `acc_cov`, `gyr_cov`, `b_acc_cov`, `b_gyr_cov` | IMU noise / bias covariances |
+| `sensors/imu` | `vel_convention` | error definition of the velocity state: `world` (default) or `local`, the form the propagation Jacobian is derived for |
 | `sensors/lidar` | `min_range`, `range_cov`, `angle_cov` | LiDAR range gate and measurement noise |
 | `sensors/lidar` | `point_filter_num` | keep every Nth raw point (1 = keep all) |
 | `sensors` | `t_exts`, `q_exts` | LiDAR→IMU extrinsic (translation, quaternion `w,x,y,z`) |
+| | `gravity_align` | `true` = start with the world z axis up, `false` (default) = the world frame is the first IMU frame |
 | | `point_uncertainty`, `deskew_uncertainty` | how residuals are weighted, see [below](#residual-weighting) |
 | `downsample` | `resolution` | input downsample voxel size (m) |
 | `downsample` | `map_resolution` | voxel size of the scan added to the map (m); `0.0` = full density, `-1.0` (default) = the registration scan |
 | | `max_iter` | max iterations per update |
 | `voxel_map` | `resolution`, `max_layer`, `layer_size`, `max_point_size`, `plane_threshold` | voxel map structure and plane fitting |
+| `voxel_map` | `keep_points` | keep the points of every voxel for `SE3LIO.export_map()` (Python only, default `false`; uses more memory) |
+
+The CMake option `SE3_LIO_BODY_GRAVITY=ON` (default `OFF`) estimates gravity in the body
+frame with three components instead of on the world-frame sphere. `state.grav` is then in
+the body frame and `state.covariance` is 18×18. For the Python package:
+
+```bash
+SKBUILD_CMAKE_DEFINE="SE3_LIO_BODY_GRAVITY=ON" pip install --no-build-isolation ./python/
+```
 
 ### Residual weighting
 

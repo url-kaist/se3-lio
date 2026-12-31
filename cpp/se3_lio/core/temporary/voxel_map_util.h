@@ -153,6 +153,7 @@ public:
     bool init_octo_;
     bool update_cov_enable_;
     bool update_enable_;
+    bool keep_points_ = false;  // leaves hold their points for ManageMap::exportMap
     OctoTree(int max_layer,
              int layer,
              std::vector<int> layer_point_size,
@@ -414,6 +415,7 @@ public:
                 leaves_[leafnum]->voxel_center_[2] =
                     voxel_center_[2] + (2 * xyz[2] - 1) * quater_length_;
                 leaves_[leafnum]->quater_length_ = quater_length_ / 2;
+                leaves_[leafnum]->keep_points_ = keep_points_;
             }
             leaves_[leafnum]->temp_points_.push_back(temp_points_[i]);
             leaves_[leafnum]->new_points_num_++;
@@ -464,7 +466,7 @@ public:
                     }
                     if (all_points_num_ >= max_cov_points_size_) {
                         update_cov_enable_ = false;
-                        std::vector<MapPoint>().swap(temp_points_);
+                        if (!keep_points_) std::vector<MapPoint>().swap(temp_points_);
                     }
                     if (all_points_num_ >= max_points_size_) {
                         update_enable_ = false;
@@ -476,7 +478,7 @@ public:
                 }
             } else {
                 if (layer_ < max_layer_) {
-                    if (temp_points_.size() != 0) {
+                    if (temp_points_.size() != 0 && !(keep_points_ && octo_state_ == 0)) {
                         std::vector<MapPoint>().swap(temp_points_);
                     }
                     if (new_points_.size() != 0) {
@@ -509,6 +511,7 @@ public:
                         leaves_[leafnum]->voxel_center_[2] =
                             voxel_center_[2] + (2 * xyz[2] - 1) * quater_length_;
                         leaves_[leafnum]->quater_length_ = quater_length_ / 2;
+                        leaves_[leafnum]->keep_points_ = keep_points_;
                         leaves_[leafnum]->UpdateOctoTree(pv);
                     }
                 } else {
@@ -533,7 +536,7 @@ public:
 
                         if (all_points_num_ >= max_cov_points_size_) {
                             update_cov_enable_ = false;
-                            std::vector<MapPoint>().swap(temp_points_);
+                            if (!keep_points_) std::vector<MapPoint>().swap(temp_points_);
                         }
 
                         if (all_points_num_ >= max_points_size_) {
@@ -654,6 +657,7 @@ void buildVoxelMap(const std::vector<pointWithCov> &input_points,
                    const int max_points_size,
                    const int max_cov_points_size,
                    const float planer_threshold,
+                   const bool keep_points,
                    std::unordered_map<VOXEL_LOC, OctoTree *> &feat_map);
 
 void updateVoxelMapOMP(const std::vector<pointWithCov> &input_points,
@@ -663,6 +667,7 @@ void updateVoxelMapOMP(const std::vector<pointWithCov> &input_points,
                        const int max_points_size,
                        const int max_cov_points_size,
                        const float planer_threshold,
+                       const bool keep_points,
                        std::unordered_map<VOXEL_LOC, OctoTree *> &feat_map);
 
 void build_single_residual(const pointWithCov &pv,

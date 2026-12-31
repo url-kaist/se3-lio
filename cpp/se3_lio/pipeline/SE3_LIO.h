@@ -4,6 +4,8 @@
 #include <Eigen/Core>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 // Common
 #include "common/data_type.h"
@@ -21,6 +23,12 @@ struct SE3_LIO_Config {
     double gyr_noise = 0.1;
     double bg_noise = 0.0001;
     double ba_noise = 0.0001;
+
+    // Start with the world z axis up (x = IMU x on the horizon) instead of in the first
+    // IMU frame.
+    bool gravity_align = false;
+    // Error convention of the velocity state, "world" or "local" (see boxplus in lie.h).
+    std::string vel_convention = "world";
 
     double lidar_range_noise = 0.02;
     double lidar_angle_noise = 0.15;
@@ -49,6 +57,8 @@ struct SE3_LIO_Config {
     bool voxel_map_sliding_en = false;
     double voxel_map_sliding_thresh = 8.0;
     int voxel_map_half_size = 50;
+    // Voxels keep their points for exportMap(). Uses more memory, same odometry.
+    bool voxel_map_keep_points = false;
 
     bool verbose = false;
 };
@@ -63,8 +73,10 @@ public:
 
     State getState() const { return state_; }
 
-    // IMU/gravity initialisation done: poses are estimated, not the identity init state.
+    // IMU/gravity initialisation done: poses are estimated, not the init state.
     bool isInitialized() const { return state_predictor_.isInitialized(); }
+
+    std::vector<Eigen::Vector3d> exportMap() const { return map_manager_->exportMap(); }
 
     size_t getMapSize() const { return map_manager_ ? map_manager_->mapSize() : 0; }
 

@@ -41,5 +41,11 @@ class SE3LIO:
 
     @property
     def is_initialized(self) -> bool:
-        """IMU/gravity init done (20+ samples); before that register_frame returns the identity state."""
+        """IMU/gravity init done (20+ samples); before that register_frame returns the start pose
+        (identity, or the levelled IMU attitude with ``gravity_align``)."""
         return self._odom.is_initialized
+
+    def export_map(self):
+        """Points of the local map in the world frame, (N, 3). Needs ``voxel_map_keep_points``;
+        without it only the points the voxels still hold for their own use are returned."""
+        return self._odom._export_map()

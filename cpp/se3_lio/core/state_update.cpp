@@ -177,7 +177,7 @@ State StateUpdate::updateState() {
             continue;
         };
 
-        const auto &[dx_prior, J_prior] = resetErrorState(curr_state_, updated_state_);
+        const auto &[dx_prior, J_prior] = resetErrorState(curr_state_, updated_state_, vel_local_);
 
         CovMatrix new_prior_P =
             J_prior.inverse() * curr_state_.covariance * J_prior.inverse().transpose();
@@ -198,7 +198,7 @@ State StateUpdate::updateState() {
 
         ErrVector dx_updated = K_h + (K_x - CovMatrix::Identity()) * J_prior.inverse() * dx_prior;
 
-        State new_state = boxplus(updated_state_, dx_updated);
+        State new_state = boxplus(updated_state_, dx_updated, vel_local_);
         new_state.covariance = updated_state_.covariance;
         double mean_residual = 0.0;
         for (int i = 0; i < R_.rows(); i++) {
@@ -229,7 +229,8 @@ State StateUpdate::updateState() {
         if (valid_iter_ > 1 || iter_num == max_iter_ - 1) {
             ErrVector dx_updated;
             CovMatrix J_updated;
-            std::tie(dx_updated, J_updated) = resetErrorState(updated_state_, new_state);
+            std::tie(dx_updated, J_updated) =
+                resetErrorState(updated_state_, new_state, vel_local_);
 
             CovMatrix new_P = (CovMatrix::Identity() - K_x) * new_prior_P;
             new_P = J_updated.inverse() * new_P * J_updated.inverse().transpose();
@@ -344,7 +345,7 @@ State StateUpdate::updateState_v2() {
             appendGPSResidual(updated_state_);
         }
 
-        const auto &[dx_prior, J_prior] = resetErrorState(curr_state_, updated_state_);
+        const auto &[dx_prior, J_prior] = resetErrorState(curr_state_, updated_state_, vel_local_);
 
         CovMatrix new_prior_P =
             J_prior.inverse() * curr_state_.covariance * J_prior.inverse().transpose();
@@ -365,7 +366,7 @@ State StateUpdate::updateState_v2() {
 
         ErrVector dx_updated = K_h + (K_x - CovMatrix::Identity()) * J_prior.inverse() * dx_prior;
 
-        State new_state = boxplus(updated_state_, dx_updated);
+        State new_state = boxplus(updated_state_, dx_updated, vel_local_);
         new_state.covariance = updated_state_.covariance;
         double mean_residual = 0.0;
         for (int i = 0; i < R_.rows(); i++) {
@@ -396,7 +397,8 @@ State StateUpdate::updateState_v2() {
         if (valid_iter_ > 1 || iter_num == max_iter_ - 1) {
             ErrVector dx_updated;
             CovMatrix J_updated;
-            std::tie(dx_updated, J_updated) = resetErrorState(updated_state_, new_state);
+            std::tie(dx_updated, J_updated) =
+                resetErrorState(updated_state_, new_state, vel_local_);
 
             CovMatrix new_P = (CovMatrix::Identity() - K_x) * new_prior_P;
             new_P = J_updated.inverse() * new_P * J_updated.inverse().transpose();

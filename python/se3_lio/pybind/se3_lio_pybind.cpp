@@ -8,6 +8,8 @@
 
 #include "common/data_type.h"
 #include "common/utils.h"
+#include "core/lie.h"
+#include "core/state_predict.h"
 #include "pipeline/SE3_LIO.h"
 
 namespace py = pybind11;
@@ -92,6 +94,17 @@ public:
 
     bool IsInitialized() const { return pipeline_.isInitialized(); }
 
+    // Points of the local map in the world frame, (N, 3).
+    py::array_t<double> ExportMap() const {
+        const std::vector<Eigen::Vector3d> points = pipeline_.exportMap();
+        const py::ssize_t n = static_cast<py::ssize_t>(points.size());
+        py::array_t<double> out({n, static_cast<py::ssize_t>(3)});
+        auto o = out.mutable_unchecked<2>();
+        for (py::ssize_t i = 0; i < n; ++i)
+            for (int j = 0; j < 3; ++j) o(i, j) = points[static_cast<size_t>(i)][j];
+        return out;
+    }
+
 private:
     se3_lio::pipeline::SE3_LIO pipeline_;
     Eigen::Matrix4d extrinsic_;
@@ -109,6 +122,8 @@ PYBIND11_MODULE(se3_lio_pybind, m) {
         .def_readwrite("gyr_noise", &Config::gyr_noise)
         .def_readwrite("bg_noise", &Config::bg_noise)
         .def_readwrite("ba_noise", &Config::ba_noise)
+        .def_readwrite("gravity_align", &Config::gravity_align)
+        .def_readwrite("vel_convention", &Config::vel_convention)
         .def_readwrite("lidar_range_noise", &Config::lidar_range_noise)
         .def_readwrite("lidar_angle_noise", &Config::lidar_angle_noise)
         .def_readwrite("point_uncertainty", &Config::point_uncertainty)
@@ -124,6 +139,7 @@ PYBIND11_MODULE(se3_lio_pybind, m) {
         .def_readwrite("voxel_map_sliding_en", &Config::voxel_map_sliding_en)
         .def_readwrite("voxel_map_sliding_thresh", &Config::voxel_map_sliding_thresh)
         .def_readwrite("voxel_map_half_size", &Config::voxel_map_half_size)
+        .def_readwrite("voxel_map_keep_points", &Config::voxel_map_keep_points)
         .def_readwrite("verbose", &Config::verbose);
 
     py::class_<State>(m, "_State")
@@ -143,5 +159,38 @@ PYBIND11_MODULE(se3_lio_pybind, m) {
              "lidar_extrinsic"_a)
         .def("_register_frame", &SE3LIOWrapper::RegisterFrame, "points"_a, "point_times"_a,
              "imu"_a, "frame_stamp"_a)
-        .def_property_readonly("is_initialized", &SE3LIOWrapper::IsInitialized);
+        .def_property_readonly("is_initialized", &SE3LIOWrapper::IsInitialized)
+        .def("_export_map", &SE3LIOWrapper::ExportMap);
+
+#ifdef SE3_LIO_BODY_GRAVITY
+    m.attr("BODY_GRAVITY") = true;
+#else
+    m.attr("BODY_GRAVITY") = false;
+#endif
+
+    // Error-state algebra for tests/test_jacobian.py.
+    m.def("_make_state", [](const Eigen::Matrix4d &pose, const Eigen::Vector3d &vel,
+                            const Eigen::Vector3d &bg, const Eigen::Vector3d &ba,
+                            const Eigen::Vector3d &grav) {
+        State s;
+        s.pose = pose;
+        s.vel = vel;
+        s.bg = bg;
+        s.ba = ba;
+        s.grav = grav;
+        return s;
+    });
+    m.def("_boxplus", &se3_lio::boxplus, "state"_a, "delta"_a, "vel_local"_a);
+    m.def("_boxminus", &se3_lio::boxminus, "target"_a, "source"_a, "vel_local"_a);
+    // One IMU step: (predicted state, F_x, F_w).
+    m.def("_predict_step", [](const State &s, const Eigen::Vector3d &gyro,
+                              const Eigen::Vector3d &acc, double dt) {
+        se3_lio::StatePredict predictor;
+        predictor.setIMUNoise(0.1, 0.1, 0.0001, 0.0001);
+        se3_lio::InputType input;
+        input.gyro = gyro;
+        input.acc = acc;
+        auto [state, jacobians] = predictor.predictStateWithCov(s, input, dt);
+        return py::make_tuple(state, std::get<0>(jacobians), std::get<1>(jacobians));
+    });
 }

@@ -35,6 +35,9 @@ struct ManageMapConfig {
     // false: planes are fit from running sums (constant_voxel_map_).
     bool point_uncertainty = true;
 
+    // Voxels keep their points (up to max_point_size each) for exportMap().
+    bool keep_points = false;
+
     // Local-map sliding window: evict root voxels outside a box of
     // [+/- half_map_size] voxels around the body once it has moved
     // sliding_thresh meters since the last slide. Bounds RAM on long runs.
@@ -88,6 +91,12 @@ public:
      *
      */
     std::vector<Plane> getPlanes();
+
+    /**
+     * @brief Points of the local map in the world frame. Without keep_points, only
+     * those the voxels still hold for their own use.
+     */
+    std::vector<Eigen::Vector3d> exportMap() const;
 
     /**
      * @brief Number of root voxels currently held by the map.

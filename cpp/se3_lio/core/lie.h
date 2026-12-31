@@ -15,9 +15,12 @@ namespace se3_lio {
  *
  * @param state current state
  * @param dx perturbation represented in tangent space of current state
+ * @param vel_local velocity error convention.
+ * false (world): v = exp(dtheta)^-1 (v_hat + dv), R v is preserved under an attitude correction.
+ * true (local): v = v_hat + dv, the convention the velocity row of F_x is derived for.
  * @return propagated state
  */
-State boxplus(const State &state, const ErrVector &delta);
+State boxplus(const State &state, const ErrVector &delta, bool vel_local = false);
 
 /**
  * @brief compute dx such that [tgt_state = boxplus(src_state, dx)]
@@ -26,7 +29,7 @@ State boxplus(const State &state, const ErrVector &delta);
  * @param src_state source state
  * @return perturbation represented in tangent space of source state
  */
-ErrVector boxminus(const State &tgt_state, const State &src_state);
+ErrVector boxminus(const State &tgt_state, const State &src_state, bool vel_local = false);
 
 /**
  * @brief reset current error state to tangent space of target state, [src = dx
@@ -37,7 +40,9 @@ ErrVector boxminus(const State &tgt_state, const State &src_state);
  * @return (dx, J) difference and Jacobian between target and source state
  * state
  */
-std::tuple<ErrVector, CovMatrix> resetErrorState(const State &src_state, const State &tgt_state);
+std::tuple<ErrVector, CovMatrix> resetErrorState(const State &src_state,
+                                                 const State &tgt_state,
+                                                 bool vel_local = false);
 
 /**
  * @brief S2 gravity manifold helpers (FAST-LIO2 / MTK S2, x-axis chart).
